@@ -11,6 +11,61 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Wonderloop palette and fonts (ported from the Bolt project) */
+@theme {
+  --color-cream-50: #FDFAF4;
+  --color-cream-100: #F9F3E6;
+  --color-cream-200: #F0E5CF;
+  --color-cream-300: #E3D2B2;
+  --color-cream-400: #C9AE85;
+  --color-cream-500: #A9885C;
+  --color-ink-50: #F4F1EC;
+  --color-ink-200: #D8D2C6;
+  --color-ink-400: #8A8273;
+  --color-ink-600: #4E483C;
+  --color-ink-800: #2E2A22;
+  --color-ink-900: #1E1B15;
+  --color-terra-100: #FBEBE0;
+  --color-terra-200: #F3D0B8;
+  --color-terra-300: #E8AE88;
+  --color-terra-400: #DD8C5E;
+  --color-terra-500: #C96F42;
+  --color-terra-600: #A85328;
+  --color-terra-700: #7E3B1A;
+  --color-moss-100: #E9F1E2;
+  --color-moss-200: #D2E3C4;
+  --color-moss-300: #AECCA9;
+  --color-moss-400: #84AC7C;
+  --color-moss-500: #5E8C58;
+  --color-moss-600: #446D42;
+  --color-moss-700: #325233;
+  --color-sky-100: #EAF3F4;
+  --color-sky-200: #D2E6E8;
+  --color-sky-300: #AACFD4;
+  --color-sky-400: #79B0B8;
+  --color-sky-500: #568E99;
+  --color-sky-600: #3E6F7B;
+  --color-sky-700: #2E545E;
+  --color-sun-100: #FDF3D7;
+  --color-sun-200: #FAE5A8;
+  --color-sun-300: #F5D06F;
+  --color-sun-400: #EFB63E;
+  --color-sun-500: #D99322;
+  --color-sun-600: #B0711B;
+  --color-rose-100: #FAE9E5;
+  --color-rose-200: #F2CFC6;
+  --color-rose-300: #E7A99C;
+  --color-rose-400: #D88071;
+  --color-rose-500: #BE5D4C;
+  --color-rose-600: #9A4536;
+  --font-display: "Fraunces", Georgia, serif;
+  --font-doodle: "Gaegu", "Comic Sans MS", cursive;
+  --font-body: "Nunito Sans", system-ui, sans-serif;
+  --shadow-chunk: 0 3px 0 0 rgba(30, 27, 21, 0.14);
+  --shadow-chunk-lg: 0 5px 0 0 rgba(30, 27, 21, 0.16);
+}
+
+
 /*
  * Design system definition.
  *
@@ -149,8 +204,158 @@
     border-color: var(--color-border);
   }
 
-  body {
-    background-color: var(--color-background);
-    color: var(--color-foreground);
+}
+
+
+:root {
+  color-scheme: light;
+  --paper: #fdfaf4;
+  --paper-deep: #f9f3e6;
+  --ink: #2e2a22;
+  --ink-soft: #4e483c;
+}
+
+.hc {
+  --paper: #fffdf8;
+  --paper-deep: #fff6e6;
+  --ink: #14120d;
+  --ink-soft: #292518;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  font-family: 'Nunito Sans', system-ui, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  line-height: 1.55;
+}
+
+.font-display {
+  font-family: 'Fraunces', Georgia, serif;
+}
+
+/* ---------- texture: subtle paper grain ---------- */
+.grain::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ---------- accessibility ---------- */
+:focus-visible {
+  outline: 3px solid #c96f42;
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  background: var(--ink);
+  color: var(--paper);
+  padding: 0.5rem 1rem;
+  border-radius: 0 0 0.5rem 0;
+}
+.skip-link:focus {
+  left: 0;
+}
+
+.hc .grain::before { display: none; }
+.hc .texture-wobble { filter: none !important; }
+.hc .hc-hide { display: none !important; }
+.hc .hc-solid { box-shadow: 0 0 0 2px var(--ink) !important; }
+.hc img { filter: contrast(1.1); }
+
+/* ---------- keyframes ---------- */
+@keyframes sway {
+  0%, 100% { transform: rotate(-1.5deg); }
+  50% { transform: rotate(1.5deg); }
+}
+@keyframes bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-8px); }
+}
+@keyframes breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+@keyframes wobble {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(2deg); }
+  75% { transform: rotate(-2deg); }
+}
+@keyframes twinkle {
+  0%, 100% { opacity: 0.25; transform: scale(0.85); }
+  50% { opacity: 1; transform: scale(1.1); }
+}
+@keyframes drift-up {
+  0% { opacity: 0; transform: translateY(0) scale(0.9); }
+  15% { opacity: 0.85; }
+  100% { opacity: 0; transform: translateY(-140px) scale(1.15); }
+}
+@keyframes pop-in {
+  0% { opacity: 0; transform: translateY(14px) scale(0.96); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes toast-in {
+  0% { opacity: 0; transform: translateY(20px) scale(0.95); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.anim-sway { animation: sway 6s ease-in-out infinite; }
+.anim-bob { animation: bob 5s ease-in-out infinite; }
+.anim-breathe { animation: breathe 4.5s ease-in-out infinite; }
+.anim-wobble { animation: wobble 4s ease-in-out infinite; }
+.anim-twinkle { animation: twinkle 3.5s ease-in-out infinite; }
+.anim-drift-up { animation: drift-up 3s ease-out forwards; }
+.anim-pop-in { animation: pop-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.anim-toast-in { animation: toast-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+@keyframes chimney-puff {
+  0% { opacity: 0.7; transform: translateY(0) scale(0.8); }
+  100% { opacity: 0; transform: translateY(-14px) scale(1.4); }
+}
+@keyframes flag-wave {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-14deg); }
+}
+@keyframes lantern-flicker {
+  0%, 100% { opacity: 1; }
+  45% { opacity: 0.85; }
+  60% { opacity: 0.95; }
+}
+.chimney-smoke { animation: chimney-puff 3.2s ease-out infinite; transform-origin: center bottom; }
+.mail-flag { animation: flag-wave 4s ease-in-out infinite; transform-origin: 26px 12px; }
+.lantern-glow { animation: lantern-flicker 3.4s ease-in-out infinite; }
+
+/* ---------- reduced motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .anim-sway, .anim-bob, .anim-breathe, .anim-wobble,
+  .anim-twinkle, .anim-drift-up, .anim-pop-in, .anim-toast-in,
+  .chimney-smoke, .mail-flag, .lantern-glow {
+    animation: none !important;
+  }
+  .reduced .anim-sway, .reduced .anim-bob, .reduced .anim-breathe,
+  .reduced .anim-wobble, .reduced .anim-twinkle, .reduced .anim-drift-up,
+  .reduced .anim-pop-in, .reduced .anim-toast-in,
+  .reduced .chimney-smoke, .reduced .mail-flag, .reduced .lantern-glow {
+    animation: none !important;
+  }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
   }
 }
+
+/* hide things that only exist to be pretty when motion is reduced */
+.reduced .parallax-item { transform: none !important; }
+

@@ -1,0 +1,9 @@
+[
+ {"capability":"code","source":"Bolt Vite+React single page","outcome":"migrate","status":"done","next_action":"none"},
+ {"capability":"schema","source":"supabase/migrations (dreams, kindness_notes, creature_pets, surprises)","outcome":"migrate","status":"done","next_action":"none"},
+ {"capability":"records","source":"Bolt Supabase rows","outcome":"migrate","status":"pending","next_action":"user exports tables as CSV; seed rows present"},
+ {"capability":"auth","source":"none (public app, no sign-in)","outcome":"none","status":"n/a","next_action":"none"},
+ {"capability":"authorization","source":"public RLS policies","outcome":"migrate; pet updates via increment-only function","status":"done","next_action":"none"},
+ {"capability":"storage/edge functions/schedules/payments/email","source":"none detected","outcome":"none","status":"n/a","next_action":"none"},
+ {"capability":"verification","source":"","outcome":"browser check: page, dreams, pets","status":"verified","next_action":"none"}
+]

@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Wonderloop (migrated from Bolt)
+- The app is one public page (src/routes/index.tsx -> src/components/WonderloopWorld.tsx) with no sign-in; why: the source app is a shared public playground.
+- Pet counts change only through the `pet_creature` database function, never direct UPDATEs; why: visitors must not be able to set arbitrary counts.
+- Initial data loads in the route loader via `worldQuery`; why: child sections seed their state from props at mount.
+- Palette/fonts live as literal tokens in the `@theme` block of src/styles.css; why: ported from the Bolt tailwind config.
