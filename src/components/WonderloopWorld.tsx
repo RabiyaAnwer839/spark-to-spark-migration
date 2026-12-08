@@ -9,6 +9,7 @@ import { Hero } from '@/components/Hero';
 import { MoodSelector } from '@/components/MoodSelector';
 import { SurpriseMachine } from '@/components/SurpriseMachine';
 import { DiscoverMap } from '@/components/DiscoverMap';
+import { GamesCorner } from '@/components/GamesCorner';
 import { DreamJar } from '@/components/DreamJar';
 import { CreatureMeadow } from '@/components/CreatureMeadow';
 import { KindnessWall } from '@/components/KindnessWall';
@@ -76,6 +77,7 @@ function World() {
         <MoodSelector />
         <SurpriseMachine dreams={state.dreams} openSignal={openSignal} />
         <DiscoverMap />
+        <GamesCorner />
         <DreamJar dreams={state.dreams} />
         <CreatureMeadow initialPets={state.pets} />
         <KindnessWall notes={state.notes} />

@@ -34,3 +34,4 @@ use the editor.
 - Pet counts change only through the `pet_creature` database function, never direct UPDATEs; why: visitors must not be able to set arbitrary counts.
 - Initial data loads in the route loader via `worldQuery`; why: child sections seed their state from props at mount.
 - Palette/fonts live as literal tokens in the `@theme` block of src/styles.css; why: ported from the Bolt tailwind config.
+- Mini-game rules live in src/lib/stars-game.ts as pure functions with tests in src/test/; why: the game's scoring and timer stay testable apart from the UI.

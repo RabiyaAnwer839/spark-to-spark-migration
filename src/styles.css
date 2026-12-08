@@ -337,12 +337,25 @@ body {
 .mail-flag { animation: flag-wave 4s ease-in-out infinite; transform-origin: 26px 12px; }
 .lantern-glow { animation: lantern-flicker 3.4s ease-in-out infinite; }
 
+/* ---------- games corner ---------- */
+@keyframes star-collect {
+  0% { opacity: 1; transform: translate(-50%, -50%) scale(0.8); }
+  100% { opacity: 0; transform: translate(-50%, -160%) scale(1.25); }
+}
+@keyframes star-burst {
+  0% { opacity: 1; transform: translate(0, 0) scale(0.6); }
+  100% { opacity: 0; transform: translate(var(--burst-x), var(--burst-y)) scale(1.1); }
+}
+.anim-star-collect { animation: star-collect 0.7s ease-out forwards; }
+.anim-star-burst { animation: star-burst 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
 /* ---------- reduced motion ---------- */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .anim-sway, .anim-bob, .anim-breathe, .anim-wobble,
   .anim-twinkle, .anim-drift-up, .anim-pop-in, .anim-toast-in,
-  .chimney-smoke, .mail-flag, .lantern-glow {
+  .chimney-smoke, .mail-flag, .lantern-glow,
+  .anim-star-collect, .anim-star-burst {
     animation: none !important;
   }
   .reduced .anim-sway, .reduced .anim-bob, .reduced .anim-breathe,
