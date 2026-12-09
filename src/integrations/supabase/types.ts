@@ -37,6 +37,7 @@ export type Database = {
           id: string
           message: string
           name: string
+          name_shared: boolean
         }
         ComputedFields: never
         Insert: {
@@ -45,6 +46,7 @@ export type Database = {
           id?: string
           message: string
           name?: string
+          name_shared?: boolean
         }
         Update: {
           color?: string
@@ -52,6 +54,7 @@ export type Database = {
           id?: string
           message?: string
           name?: string
+          name_shared?: boolean
         }
         Relationships: []
       }
@@ -77,6 +80,122 @@ export type Database = {
         }
         Relationships: []
       }
+      mural_marks: {
+        Row: {
+          color: string
+          created_at: string
+          id: string
+          points: NonNullable<Json>
+          size: number
+        }
+        ComputedFields: never
+        Insert: {
+          color: string
+          created_at?: string
+          id?: string
+          points: NonNullable<Json>
+          size?: number
+        }
+        Update: {
+          color?: string
+          created_at?: string
+          id?: string
+          points?: NonNullable<Json>
+          size?: number
+        }
+        Relationships: []
+      }
+      reactions: {
+        Row: {
+          count: number
+          item_id: string
+          item_kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          count?: number
+          item_id: string
+          item_kind: string
+        }
+        Update: {
+          count?: number
+          item_id?: string
+          item_kind?: string
+        }
+        Relationships: []
+      }
+      reports: {
+        Row: {
+          created_at: string
+          id: string
+          item_id: string
+          item_kind: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          item_id: string
+          item_kind: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          item_id?: string
+          item_kind?: string
+        }
+        Relationships: []
+      }
+      shared_drawings: {
+        Row: {
+          created_at: string
+          id: string
+          image: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          image: string
+          name?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          image?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      shared_postcards: {
+        Row: {
+          backdrop: string
+          created_at: string
+          id: string
+          message: string
+          name: string
+          stamp: string
+        }
+        ComputedFields: never
+        Insert: {
+          backdrop: string
+          created_at?: string
+          id?: string
+          message?: string
+          name?: string
+          stamp: string
+        }
+        Update: {
+          backdrop?: string
+          created_at?: string
+          id?: string
+          message?: string
+          name?: string
+          stamp?: string
+        }
+        Relationships: []
+      }
       surprises: {
         Row: {
           created_at: string
@@ -99,12 +218,35 @@ export type Database = {
         }
         Relationships: []
       }
+      wishes: {
+        Row: {
+          created_at: string
+          id: string
+          message: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          message: string
+          name?: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          message?: string
+          name?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
       pet_creature: { Args: { _name: string }; Returns: number }
+      react_to: { Args: { _id: string; _kind: string }; Returns: number }
     }
     Enums: {
       [_ in never]: never

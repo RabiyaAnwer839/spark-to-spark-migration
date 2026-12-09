@@ -15,6 +15,13 @@
       "when": 1796759217058,
       "tag": "0001_tighten_dream_and_note_inserts",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796826765342,
+      "tag": "0002_community",
+      "breakpoints": true
     }
   ]
 }
