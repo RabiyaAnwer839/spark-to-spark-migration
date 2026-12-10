@@ -22,7 +22,9 @@
   --color-ink-50: #F4F1EC;
   --color-ink-200: #D8D2C6;
   --color-ink-400: #8A8273;
+  --color-ink-500: #6B6355;
   --color-ink-600: #4E483C;
+  --color-ink-700: #3D382E;
   --color-ink-800: #2E2A22;
   --color-ink-900: #1E1B15;
   --color-terra-100: #FBEBE0;
@@ -220,6 +222,20 @@
   --paper-deep: #fff6e6;
   --ink: #14120d;
   --ink-soft: #292518;
+  --color-cream-50: #ffffff;
+  --color-cream-100: #fff8ea;
+  --color-cream-200: #f3e4c3;
+  --color-ink-400: #2e2a22;
+  --color-ink-500: #242018;
+  --color-ink-600: #1a1711;
+  --color-ink-700: #14120d;
+  --color-ink-800: #0c0b08;
+  --color-ink-900: #000000;
+  --color-terra-500: #9f461b;
+  --color-terra-600: #7c3310;
+  --color-moss-600: #2b4d2a;
+  --color-rose-600: #7d2c20;
+  --color-sky-600: #25505b;
 }
 
 html {
@@ -245,6 +261,8 @@ body {
   z-index: 60;
   pointer-events: none;
   opacity: 0.035;
+  transform: translateZ(0);
+  will-change: transform;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
@@ -273,6 +291,12 @@ body {
 .hc .texture-wobble { filter: none !important; }
 .hc .hc-hide { display: none !important; }
 .hc .hc-solid { box-shadow: 0 0 0 2px var(--ink) !important; }
+.hc article,
+.hc form,
+.hc input,
+.hc textarea {
+  border-color: var(--ink) !important;
+}
 .hc img { filter: contrast(1.1); }
 
 /* ---------- keyframes ---------- */
@@ -310,6 +334,11 @@ body {
   0% { opacity: 0; transform: translateY(20px) scale(0.95); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
+@keyframes jar-nudge {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-1.8deg) translateY(-2px); }
+  65% { transform: rotate(1.4deg) translateY(-1px); }
+}
 
 .anim-sway { animation: sway 6s ease-in-out infinite; }
 .anim-bob { animation: bob 5s ease-in-out infinite; }
@@ -319,6 +348,7 @@ body {
 .anim-drift-up { animation: drift-up 3s ease-out forwards; }
 .anim-pop-in { animation: pop-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
 .anim-toast-in { animation: toast-in 0.35s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.anim-jar-nudge { animation: jar-nudge 0.55s cubic-bezier(0.22, 1, 0.36, 1); }
 
 @keyframes chimney-puff {
   0% { opacity: 0.7; transform: translateY(0) scale(0.8); }
@@ -349,24 +379,30 @@ body {
 .anim-star-collect { animation: star-collect 0.7s ease-out forwards; }
 .anim-star-burst { animation: star-burst 0.8s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
 
-/* ---------- reduced motion ---------- */
+/* ---------- reduced motion (OS preference + manual .reduced toggle) ---------- */
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .anim-sway, .anim-bob, .anim-breathe, .anim-wobble,
-  .anim-twinkle, .anim-drift-up, .anim-pop-in, .anim-toast-in,
+  .anim-twinkle, .anim-drift-up, .anim-pop-in, .anim-toast-in, .anim-jar-nudge,
   .chimney-smoke, .mail-flag, .lantern-glow,
-  .anim-star-collect, .anim-star-burst {
-    animation: none !important;
-  }
-  .reduced .anim-sway, .reduced .anim-bob, .reduced .anim-breathe,
-  .reduced .anim-wobble, .reduced .anim-twinkle, .reduced .anim-drift-up,
-  .reduced .anim-pop-in, .reduced .anim-toast-in,
-  .reduced .chimney-smoke, .reduced .mail-flag, .reduced .lantern-glow {
+  .anim-star-collect, .anim-star-burst, .animate-spin {
     animation: none !important;
   }
   *, *::before, *::after {
     transition-duration: 0.01ms !important;
   }
+}
+
+html.reduced { scroll-behavior: auto; }
+.reduced .anim-sway, .reduced .anim-bob, .reduced .anim-breathe,
+.reduced .anim-wobble, .reduced .anim-twinkle, .reduced .anim-drift-up,
+.reduced .anim-pop-in, .reduced .anim-toast-in, .reduced .anim-jar-nudge,
+.reduced .chimney-smoke, .reduced .mail-flag, .reduced .lantern-glow,
+.reduced .anim-star-collect, .reduced .anim-star-burst, .reduced .animate-spin {
+  animation: none !important;
+}
+.reduced *, .reduced *::before, .reduced *::after {
+  transition-duration: 0.01ms !important;
 }
 
 /* hide things that only exist to be pretty when motion is reduced */

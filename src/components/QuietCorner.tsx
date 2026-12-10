@@ -47,7 +47,7 @@ export function QuietCorner() {
   const dur = phase === 'out' ? 6 : 4;
 
   return (
-    <section id="quiet" className="relative py-24 scroll-mt-16" aria-label="Quiet Corner">
+    <section id="quiet" className="relative pt-24 pb-12 scroll-mt-16" aria-label="Quiet Corner">
       <div ref={ref} className="max-w-4xl mx-auto px-5 sm:px-8">
         <div
           className={`relative overflow-hidden rounded-[2.5rem] border-2 border-ink-800/15 bg-sky-100 shadow-chunk transition-all duration-700 ${
@@ -113,6 +113,7 @@ export function QuietCorner() {
 
               <div className="flex items-center gap-4">
                 <button
+                  type="button"
                   onClick={() => (breathing ? stop() : setBreathing(true))}
                   className="inline-flex items-center gap-2 bg-sky-600 hover:bg-sky-700 text-cream-50 font-bold px-7 py-3.5 rounded-full shadow-chunk transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5"
                 >
@@ -128,7 +129,7 @@ export function QuietCorner() {
 
               <div className="mt-2 max-w-md mx-auto border-t border-ink-800/10 pt-6">
                 <p className="font-doodle text-2xl text-ink-600 leading-snug">"{quote?.text}"</p>
-                <p className="mt-1 text-xs font-bold tracking-wide uppercase text-ink-400">{quote?.note}</p>
+                <p className="mt-1 text-xs font-bold tracking-wide uppercase text-ink-500">{quote?.note}</p>
               </div>
             </div>
           </div>

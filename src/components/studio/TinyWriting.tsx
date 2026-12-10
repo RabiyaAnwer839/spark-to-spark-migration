@@ -79,7 +79,7 @@ export function TinyWriting({ reduced, onSuccess }: { reduced: boolean; onSucces
         <StudioButton tone="soft" onClick={save} disabled={!text.trim()}>
           <Save className="w-4 h-4" /> Save
         </StudioButton>
-        <span className="ml-auto text-xs text-ink-400">{text.length}/{MAX}</span>
+        <span className="ml-auto text-xs text-ink-500">{text.length}/{MAX}</span>
       </div>
       <div className="mt-2 min-h-7">
         <SavedNote show={saved} reduced={reduced}>tucked into the notebook ✓</SavedNote>

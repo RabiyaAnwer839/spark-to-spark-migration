@@ -1,8 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Brush, Eraser, Undo2, Redo2, Trash2, Save, Download } from 'lucide-react';
-import { addStroke, clear, emptyHistory, isBlank, paintStrokes, redo, undo, type History, type Stroke, type Tool } from '@/lib/drawing';
+import { Brush, Eraser, Undo2, Redo2, Trash2, Save, Download, Share2, Loader2 } from 'lucide-react';
+import {
+  addStroke,
+  canvasToShareableJpeg,
+  clear,
+  DRAWING_MAX_BYTES,
+  emptyHistory,
+  isBlank,
+  paintStrokes,
+  redo,
+  undo,
+  type History,
+  type Stroke,
+  type Tool,
+} from '@/lib/drawing';
+import { hasSupabaseConfig } from '@/lib/supabase-safe';
+import { displayName, safePublicName } from '@/lib/community';
+import { announceShared } from '@/lib/community-bus';
 import { readLocal, writeLocal } from '@/lib/local-store';
+import { consumeRateLimit } from '@/lib/rate-limit';
 import { downloadCanvas } from '@/lib/download';
+import { ShareChoice, useShareChoice } from '@/components/community/ShareChoice';
 import { StudioButton, SavedNote } from './StudioButton';
 
 const W = 900;
@@ -18,7 +36,9 @@ export function DrawingPad({ reduced, onSuccess }: { reduced: boolean; onSuccess
   const [tool, setTool] = useState<Tool>('brush');
   const [color, setColor] = useState(COLORS[1] ?? '#C96F42');
   const [size, setSize] = useState(SIZES[1] ?? 10);
-  const [saved, setSaved] = useState<'idle' | 'saved' | 'failed'>('idle');
+  const [share, setShare] = useShareChoice(false);
+  const [status, setStatus] = useState<'idle' | 'saving' | 'saved-local' | 'shared' | 'error'>('idle');
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const repaint = useCallback((strokes: Stroke[]) => {
     const ctx = canvasRef.current?.getContext('2d');
@@ -29,8 +49,14 @@ export function DrawingPad({ reduced, onSuccess }: { reduced: boolean; onSuccess
   useEffect(() => repaint(history.strokes), [history, repaint]);
 
   useEffect(() => {
-    const prev = readLocal<Stroke[]>(KEY);
-    if (prev && Array.isArray(prev)) setHistory({ strokes: prev, redo: [] });
+    const prev = readLocal<unknown>(KEY);
+    if (Array.isArray(prev)) {
+      const valid = prev.filter(
+        (s): s is Stroke =>
+          Boolean(s && typeof s === 'object' && Array.isArray((s as Stroke).points) && typeof (s as Stroke).tool === 'string'),
+      );
+      setHistory({ strokes: valid, redo: [] });
+    }
   }, []);
 
   const toCanvas = (e: React.PointerEvent<HTMLCanvasElement>): [number, number] => {
@@ -42,7 +68,8 @@ export function DrawingPad({ reduced, onSuccess }: { reduced: boolean; onSuccess
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     live.current = { tool, color, size: tool === 'eraser' ? size * 2 : size, points: [toCanvas(e)] };
-    setSaved('idle');
+    setStatus('idle');
+    setErrorMsg(null);
     repaint(history.strokes);
   };
   const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -56,11 +83,79 @@ export function DrawingPad({ reduced, onSuccess }: { reduced: boolean; onSuccess
     if (s) setHistory((h) => addStroke(h, s));
   };
 
-  const save = () => {
-    const ok = writeLocal(KEY, history.strokes);
-    setSaved(ok ? 'saved' : 'failed');
-    if (ok) onSuccess();
+  const save = async () => {
+    setErrorMsg(null);
+    if (!share.isPublic) {
+      const ok = writeLocal(KEY, history.strokes);
+      if (!ok) {
+        setStatus('error');
+        setErrorMsg('the studio wall is full — try downloading instead.');
+        return;
+      }
+      setStatus('saved-local');
+      onSuccess();
+      return;
+    }
+
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const jpeg = canvasToShareableJpeg(canvas, DRAWING_MAX_BYTES);
+    if (!jpeg.ok) {
+      setStatus('error');
+      setErrorMsg(
+        jpeg.reason === 'too-large'
+          ? 'this drawing is a bit too detailed for the square wall (over 200KB) — try simplifying a little or download it instead.'
+          : 'could not prepare a JPEG for sharing — try downloading instead.',
+      );
+      return;
+    }
+
+    if (!hasSupabaseConfig()) {
+      setStatus('error');
+      setErrorMsg("the town square isn't connected right now — switch to Private to keep it in this browser.");
+      return;
+    }
+
+    const limit = consumeRateLimit('public-drawing', { minIntervalMs: 5000, maxPerMinute: 6 });
+    if (!limit.allowed) {
+      setStatus('error');
+      setErrorMsg('slow down a breath — give the studio wall a few seconds between shared drawings.');
+      return;
+    }
+
+    setStatus('saving');
+    try {
+      const { supabase } = await import('@/integrations/supabase/client');
+      const by = displayName(share.name, share.showName);
+      const { data, error } = await supabase
+        .from('shared_drawings')
+        .insert({ image: jpeg.dataUrl, name: by })
+        .select()
+        .single();
+
+      if (error || !data) {
+        setStatus('error');
+        setErrorMsg("couldn't hang your drawing in the square just now — try again in a moment.");
+        return;
+      }
+
+      writeLocal(KEY, history.strokes);
+      announceShared({
+        kind: 'drawing',
+        id: data.id,
+        by: safePublicName(data.name),
+        text: '',
+        image: data.image,
+        created_at: data.created_at,
+      });
+      setStatus('shared');
+      onSuccess();
+    } catch {
+      setStatus('error');
+      setErrorMsg("couldn't hang your drawing in the square just now — try again in a moment.");
+    }
   };
+
   const download = () => {
     if (canvasRef.current) downloadCanvas(canvasRef.current, 'wonderloop-drawing.png');
   };
@@ -69,10 +164,10 @@ export function DrawingPad({ reduced, onSuccess }: { reduced: boolean; onSuccess
 
   return (
     <div className="bg-cream-100 border-2 border-ink-800/15 rounded-[2rem] p-4 sm:p-6 shadow-chunk">
-      <div className="flex items-baseline justify-between gap-3 mb-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-3 mb-3">
         <h3 className="font-doodle font-bold text-3xl text-ink-900">draw something</h3>
-        <SavedNote show={saved === 'saved'} reduced={reduced}>pinned to the studio wall ✓</SavedNote>
-        <SavedNote show={saved === 'failed'} reduced={reduced}>the wall is full — try downloading instead</SavedNote>
+        <SavedNote show={status === 'saved-local'} reduced={reduced}>pinned privately to the studio wall ✓</SavedNote>
+        <SavedNote show={status === 'shared'} reduced={reduced}>hung in the town square ✓</SavedNote>
       </div>
 
       {/* tools: wraps on desktop, one swipeable row on phones */}
@@ -148,14 +243,26 @@ export function DrawingPad({ reduced, onSuccess }: { reduced: boolean; onSuccess
         className={`mt-2 block w-full aspect-3/2 rounded-2xl border-2 border-ink-800/15 bg-cream-50 touch-none ${tool === 'eraser' ? 'cursor-cell' : 'cursor-crosshair'}`}
       />
 
+      <ShareChoice id="drawing" value={share} onChange={(v) => { setShare(v); setStatus('idle'); setErrorMsg(null); }} />
+
       <div className="mt-4 flex flex-wrap gap-2 justify-end">
-        <StudioButton tone="soft" onClick={save} disabled={blank}>
-          <Save className="w-4 h-4" /> Save Drawing
+        <StudioButton tone="soft" onClick={save} disabled={blank || status === 'saving'}>
+          {status === 'saving' ? (
+            <Loader2 className={`w-4 h-4 ${reduced ? '' : 'animate-spin'}`} />
+          ) : share.isPublic ? (
+            <Share2 className="w-4 h-4" />
+          ) : (
+            <Save className="w-4 h-4" />
+          )}
+          {status === 'saving' ? 'Sharing…' : share.isPublic ? 'Share to Square' : 'Save Drawing'}
         </StudioButton>
         <StudioButton tone="main" onClick={download} disabled={blank}>
           <Download className="w-4 h-4" /> Download
         </StudioButton>
       </div>
+      {status === 'error' && errorMsg && (
+        <p role="alert" className="mt-3 text-right text-sm font-semibold text-rose-600">{errorMsg}</p>
+      )}
     </div>
   );
 }

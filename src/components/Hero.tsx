@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Compass, Pencil, ArrowDown } from 'lucide-react';
-import { usePointerParallax, useReducedMotion } from '@/lib/hooks';
+import { Compass, Pencil, ArrowDown, Gift } from 'lucide-react';
+import { useParallaxVars, useReducedMotion } from '@/lib/hooks';
 import { useMood, moodSky, moodTempo } from '@/lib/mood';
-import { WobbleCreature, PipCreature, MossCreature, Sparkle, LittleHouse } from '@/components/Creatures';
+import { WobbleCreature, PipCreature, MossCreature, Sparkle } from '@/components/Creatures';
 
 /* ---------- tiny world props (all hand-drawn SVG) ---------- */
 
-function TinyHouse({ className = '', style }: { className?: string; style?: React.CSSProperties }) {
+function TinyHouse({ className = '', style, reduced = false }: { className?: string; style?: React.CSSProperties; reduced?: boolean }) {
   return (
     <svg viewBox="0 0 90 80" className={className} style={style} aria-hidden="true">
       <rect x="14" y="34" width="62" height="40" rx="3" fill="#F9F3E6" stroke="#4E483C" strokeWidth="3" />
@@ -16,18 +16,18 @@ function TinyHouse({ className = '', style }: { className?: string; style?: Reac
       <rect x="20" y="42" width="11" height="11" fill="#79B0B8" stroke="#4E483C" strokeWidth="2.5" />
       <rect x="59" y="42" width="11" height="11" fill="#79B0B8" stroke="#4E483C" strokeWidth="2.5" />
       <rect x="52" y="12" width="6" height="14" fill="#4E483C" rx="2" />
-      <circle cx="55" cy="10" r="4" fill="#D88071" className="chimney-smoke" />
+      <circle cx="55" cy="10" r="4" fill="#D88071" className={reduced ? '' : 'chimney-smoke'} />
     </svg>
   );
 }
 
-function Mailbox({ className = '', style }: { className?: string; style?: React.CSSProperties }) {
+function Mailbox({ className = '', style, reduced = false }: { className?: string; style?: React.CSSProperties; reduced?: boolean }) {
   return (
     <svg viewBox="0 0 40 56" className={className} style={style} aria-hidden="true">
       <rect x="17" y="26" width="5" height="26" fill="#8A8273" />
       <path d="M6 10 H26 Q34 10 34 18 V26 H14 V18 Q14 10 6 10Z" fill="#DD8C5E" stroke="#4E483C" strokeWidth="2.5" strokeLinejoin="round" />
       <rect x="2" y="24" width="36" height="5" rx="2.5" fill="#4E483C" />
-      <path d="M26 12 Q22 6 30 4" stroke="#8A8273" strokeWidth="2" fill="none" className="mail-flag" />
+      <path d="M26 12 Q22 6 30 4" stroke="#8A8273" strokeWidth="2" fill="none" className={reduced ? '' : 'mail-flag'} />
     </svg>
   );
 }
@@ -50,11 +50,11 @@ function Star({ className = '', style }: { className?: string; style?: React.CSS
   );
 }
 
-function Lantern({ className = '', style }: { className?: string; style?: React.CSSProperties }) {
+function Lantern({ className = '', style, reduced = false }: { className?: string; style?: React.CSSProperties; reduced?: boolean }) {
   return (
     <svg viewBox="0 0 30 60" className={className} style={style} aria-hidden="true">
       <path d="M15 2 V18" stroke="#4E483C" strokeWidth="3" />
-      <rect x="6" y="18" width="18" height="24" rx="7" fill="#FAE5A8" stroke="#4E483C" strokeWidth="2.5" className="lantern-glow" />
+      <rect x="6" y="18" width="18" height="24" rx="7" fill="#FAE5A8" stroke="#4E483C" strokeWidth="2.5" className={reduced ? '' : 'lantern-glow'} />
       <path d="M11 26 Q15 30 19 26" stroke="#B0711B" strokeWidth="2" fill="none" strokeLinecap="round" />
     </svg>
   );
@@ -92,26 +92,78 @@ interface HeroProps {
 }
 
 export function Hero({ onSurprise }: HeroProps) {
-  const p = usePointerParallax();
   const reduced = useReducedMotion();
   const { mood } = useMood();
   const [eggs, setEggs] = useState<EggState>({ note: false, stars: false, door: false });
   const [doorHover, setDoorHover] = useState(false);
   const [wobbleWaves, setWobbleWaves] = useState(false);
+  const [pipChirps, setPipChirps] = useState(false);
+  const [mossNods, setMossNods] = useState(false);
   const heroRef = useRef<HTMLElement | null>(null);
+  const heroVisibleRef = useRef(true);
+  const creatureTimerRef = useRef<Record<'wobble' | 'pip' | 'moss', ReturnType<typeof setTimeout> | null>>({
+    wobble: null,
+    pip: null,
+    moss: null,
+  });
 
-  const px = (f: number) => (reduced ? 0 : p.x * f);
-  const py = (f: number) => (reduced ? 0 : p.y * f);
+  useParallaxVars(heroRef, reduced);
+
+  const pTransform = (fx: number, fy: number, extra = '') =>
+    reduced
+      ? extra || undefined
+      : `translate(calc(var(--px, 0) * ${fx}px), calc(var(--py, 0) * ${fy}px))${extra ? ` ${extra}` : ''}`;
   const tempo = moodTempo(mood);
 
-  // wobble waves occasionally, unprompted
+  const pulseCreature = (who: 'wobble' | 'pip' | 'moss') => {
+    const prev = creatureTimerRef.current[who];
+    if (prev) clearTimeout(prev);
+    if (who === 'wobble') setWobbleWaves(true);
+    if (who === 'pip') setPipChirps(true);
+    if (who === 'moss') setMossNods(true);
+    creatureTimerRef.current[who] = setTimeout(() => {
+      creatureTimerRef.current[who] = null;
+      if (who === 'wobble') setWobbleWaves(false);
+      if (who === 'pip') setPipChirps(false);
+      if (who === 'moss') setMossNods(false);
+    }, 1800);
+  };
+
+  useEffect(() => {
+    const timers = creatureTimerRef.current;
+    return () => {
+      if (timers.wobble) clearTimeout(timers.wobble);
+      if (timers.pip) clearTimeout(timers.pip);
+      if (timers.moss) clearTimeout(timers.moss);
+    };
+  }, []);
+
+  // wobble waves occasionally while Hero is visible on screen
   useEffect(() => {
     if (reduced) return;
+    const el = heroRef.current;
+    let obs: IntersectionObserver | null = null;
+    if (el && typeof IntersectionObserver !== 'undefined') {
+      obs = new IntersectionObserver(
+        (entries) => {
+          heroVisibleRef.current = Boolean(entries[0]?.isIntersecting);
+        },
+        { threshold: 0.05 },
+      );
+      obs.observe(el);
+    }
+    let resetTimer: ReturnType<typeof setTimeout> | null = null;
     const t = setInterval(() => {
+      if (!heroVisibleRef.current || (typeof document !== 'undefined' && document.hidden)) return;
       setWobbleWaves(true);
-      setTimeout(() => setWobbleWaves(false), 1800);
+      if (resetTimer) clearTimeout(resetTimer);
+      resetTimer = setTimeout(() => setWobbleWaves(false), 1800);
     }, 9000);
-    return () => clearInterval(t);
+    return () => {
+      obs?.disconnect();
+      clearInterval(t);
+      if (resetTimer) clearTimeout(resetTimer);
+    };
   }, [reduced]);
 
   const toggleEgg = (k: keyof EggState) => setEggs((e) => ({ ...e, [k]: !e[k] }));
@@ -132,9 +184,9 @@ export function Hero({ onSurprise }: HeroProps) {
       {/* sun / dreamy moon */}
       <div
         className="absolute top-14 right-[10%] w-24 h-24 rounded-full bg-sun-300 transition-all duration-1000"
-        style={{ transform: `translate(${px(-14)}px, ${py(-10)}px) scale(${mood === 'happy' ? 1.25 : 1})` }}
+        style={{ transform: pTransform(-14, -10, `scale(${mood === 'happy' ? 1.25 : 1})`) }}
       >
-        {!dreamy && <div className="absolute inset-0 rounded-full anim-breathe bg-sun-200 opacity-70 -m-3" style={{ animationDuration: `${6 * tempo}s` }} />}
+        {!dreamy && <div className={`absolute inset-0 rounded-full ${reduced ? '' : 'anim-breathe'} bg-sun-200 opacity-70 -m-3`} style={{ animationDuration: `${6 * tempo}s` }} />}
         {dreamy && (
           <svg viewBox="0 0 100 100" className="absolute inset-0" aria-hidden="true">
             <circle cx="50" cy="50" r="30" fill="#FAE5A8" />
@@ -181,11 +233,10 @@ export function Hero({ onSurprise }: HeroProps) {
         <svg
           key={i}
           viewBox="0 0 100 40"
-          className={`absolute ${i === 1 ? 'anim-bob' : 'anim-sway'}`}
+          className={`absolute ${reduced ? '' : i === 1 ? 'anim-bob' : 'anim-sway'}`}
           style={{
             top: c.top, left: c.left, width: c.w,
-            animationDuration: `${i === 1 ? 5 : 6}s`,
-            transform: `translate(${px(c.f)}px, ${py(c.f * 0.6)}px)`,
+            transform: pTransform(c.f, c.f * 0.6),
             ...(reduced ? {} : { animationDuration: `${(i === 1 ? 5 : 6) * tempo}s` }),
           }}
           aria-hidden="true"
@@ -199,19 +250,19 @@ export function Hero({ onSurprise }: HeroProps) {
       ))}
 
       {/* floating notes from the world's post office */}
-      <FloatingNote text={FLOAT_NOTES[0] ?? ''} className="top-[26%] left-[8%] hidden md:block" delay={0} style={{ transform: `translate(${px(30)}px, ${py(22)}px)` }} />
-      <FloatingNote text={FLOAT_NOTES[1] ?? ''} className="top-[16%] right-[22%] hidden lg:block" delay={1.4} style={{ transform: `translate(${px(24)}px, ${py(18)}px)` }} />
-      <FloatingNote text={FLOAT_NOTES[2] ?? ''} className="top-[38%] right-[6%] hidden md:block" delay={2.6} style={{ transform: `translate(${px(36)}px, ${py(26)}px)` }} />
+      <FloatingNote text={FLOAT_NOTES[0] ?? ''} className="top-[26%] left-[8%] hidden md:block" delay={0} style={{ transform: pTransform(30, 22) }} />
+      <FloatingNote text={FLOAT_NOTES[1] ?? ''} className="top-[16%] right-[22%] hidden lg:block" delay={1.4} style={{ transform: pTransform(24, 18) }} />
+      <FloatingNote text={FLOAT_NOTES[2] ?? ''} className="top-[38%] right-[6%] hidden md:block" delay={2.6} style={{ transform: pTransform(36, 26) }} />
 
       {/* headline */}
       <div
-        className="relative z-10 flex-1 flex flex-col items-center justify-center text-center px-5 pt-24"
-        style={{ transform: `translate(${px(8)}px, ${py(6)}px)` }}
+        className="relative z-10 flex-1 flex flex-col items-center justify-center text-center px-5 pt-24 pb-36 sm:pb-44"
+        style={{ transform: pTransform(8, 6) }}
       >
         <span className="inline-flex items-center gap-2 font-doodle text-2xl text-terra-600 mb-3">
-          <Sparkle className="w-5 h-5 anim-twinkle" />
+          <Sparkle className={`w-5 h-5 ${reduced ? '' : 'anim-twinkle'}`} />
           a tiny world, always awake
-          <Sparkle className="w-5 h-5 anim-twinkle" />
+          <Sparkle className={`w-5 h-5 ${reduced ? '' : 'anim-twinkle'}`} />
         </span>
         <h1 className="font-display font-semibold text-6xl sm:text-8xl leading-[0.95] text-ink-900 max-w-4xl">
           wonderloop
@@ -220,7 +271,7 @@ export function Hero({ onSurprise }: HeroProps) {
           a little place for big feelings, tiny adventures, and unexpected kindness.
         </p>
 
-        <div className="mt-9 flex flex-col sm:flex-row gap-4 items-center">
+        <div className="mt-9 flex flex-col sm:flex-row flex-wrap justify-center gap-3.5 sm:gap-4 items-center">
           <a
             href="#discover"
             className="group inline-flex items-center gap-2 bg-terra-500 hover:bg-terra-600 text-cream-50 font-bold font-doodle text-2xl px-8 py-3.5 rounded-full shadow-chunk transition-all duration-200 hover:shadow-chunk-lg hover:-translate-y-1 active:translate-y-0 active:shadow-chunk"
@@ -229,74 +280,88 @@ export function Hero({ onSurprise }: HeroProps) {
             explore wonderloop
           </a>
           <a
-            href="#discover"
-            onClick={(e) => { e.preventDefault(); onSurprise(); }}
-            className="inline-flex items-center gap-2 font-bold font-doodle text-2xl text-ink-800 px-8 py-3.5 rounded-full border-2 border-ink-800/15 hover:border-terra-400 hover:bg-cream-100 transition-all duration-200 hover:-translate-y-1"
+            href="#studio"
+            className="inline-flex items-center gap-2 font-bold font-doodle text-2xl text-ink-800 bg-cream-50/80 px-8 py-3.5 rounded-full border-2 border-ink-800/15 hover:border-terra-400 hover:bg-cream-100 transition-all duration-200 hover:-translate-y-1"
           >
             <Pencil className="w-5 h-5" />
             make something
           </a>
+          <button
+            type="button"
+            onClick={onSurprise}
+            className="inline-flex items-center gap-2 font-bold font-doodle text-2xl text-ink-700 px-6 py-3 rounded-full hover:bg-cream-100/90 hover:text-terra-600 transition-colors"
+          >
+            <Gift className="w-5 h-5 text-terra-500" />
+            surprise me
+          </button>
         </div>
       </div>
 
       {/* the village strip */}
-      <div className="relative" style={{ transform: `translateY(${py(8)}px)` }}>
-        <div className="absolute bottom-[16%] left-[4%] sm:left-[8%] flex items-end gap-1 sm:gap-2 z-10" style={{ transform: `translate(${px(20)}px, ${py(14)}px)` }}>
-          <TinyHouse className="w-16 sm:w-20 anim-sway" />
-          <Mailbox className="w-8 sm:w-10" />
-          <Sprout className="w-6 sm:w-8 anim-sway" style={{ animationDelay: '1s' }} />
+      <div className="relative" style={{ transform: reduced ? undefined : 'translateY(calc(var(--py, 0) * 8px))' }}>
+        <div className="hidden sm:flex absolute bottom-[16%] left-[8%] items-end gap-2 z-10" style={{ transform: pTransform(20, 14) }}>
+          <TinyHouse className={`w-20 ${reduced ? '' : 'anim-sway'}`} reduced={reduced} />
+          <Mailbox className="w-10" reduced={reduced} />
+          <Sprout className={`w-8 ${reduced ? '' : 'anim-sway'}`} style={{ animationDelay: '1s' }} />
         </div>
 
-        <div className="absolute bottom-[20%] right-[6%] sm:right-[10%] flex items-end gap-2 z-10" style={{ transform: `translate(${px(-24)}px, ${py(-16)}px)` }}>
-          <Lantern className="w-6 sm:w-8" />
-          <TinyHouse className="w-14 sm:w-16" />
-          <Mailbox className="w-7 sm:w-9 hidden sm:block" />
+        <div className="absolute bottom-[20%] right-[5%] sm:right-[10%] flex items-end gap-2 z-10" style={{ transform: pTransform(-24, -16) }}>
+          <Lantern className="w-6 sm:w-8" reduced={reduced} />
+          <TinyHouse className="w-14 sm:w-16" reduced={reduced} />
+          <Mailbox className="w-7 sm:w-9 hidden sm:block" reduced={reduced} />
         </div>
 
-        {/* creature trio — each reacts to hover */}
-        <div className="absolute bottom-[28%] left-[6%] sm:left-[10%] flex items-end gap-2" style={{ transform: `translate(${px(26)}px, ${py(18)}px)` }}>
+        {/* creature trio — each reacts to hover/tap */}
+        <div className="absolute bottom-[28%] left-[4%] sm:left-[10%] flex items-end gap-1 sm:gap-2 z-10" style={{ transform: pTransform(26, 18) }}>
           <button
-            className={`group w-20 sm:w-24 transition-transform duration-300 hover:-translate-y-2 focus-visible:-translate-y-2 ${wobbleWaves ? 'anim-wobble' : ''}`}
-            onClick={() => setWobbleWaves(true)}
+            type="button"
+            className={`group w-16 sm:w-24 transition-transform duration-300 hover:-translate-y-2 focus-visible:-translate-y-2 ${wobbleWaves && !reduced ? 'anim-wobble' : ''}`}
+            onClick={() => pulseCreature('wobble')}
             aria-label="Wobble, a friendly round creature. Click to make it wave."
           >
-            <WobbleCreature className="w-full drop-shadow-sm group-hover:anim-wobble" />
-            <span className="block text-[11px] font-bold font-doodle text-lg text-ink-600 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity mt-1">wobble waves!</span>
+            <WobbleCreature className={`w-full drop-shadow-sm ${reduced ? '' : 'group-hover:anim-wobble'}`} />
+            <span className={`block font-bold font-doodle text-lg text-ink-600 transition-opacity mt-1 ${wobbleWaves ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}`}>wobble waves!</span>
           </button>
           <button
-            className="group w-16 sm:w-20 -ml-3 transition-transform duration-300 hover:-translate-y-2 focus-visible:-translate-y-2"
-            aria-label="Pip, a small yellow bird. Hover and it chirps."
+            type="button"
+            className={`group w-14 sm:w-20 -ml-2 sm:-ml-3 transition-transform duration-300 hover:-translate-y-2 focus-visible:-translate-y-2 ${pipChirps && !reduced ? 'anim-bob' : ''}`}
+            onClick={() => pulseCreature('pip')}
+            aria-label="Pip, a small yellow bird. Tap or hover and it chirps."
           >
-            <PipCreature className="w-full drop-shadow-sm group-hover:anim-bob" />
-            <span className="block text-[11px] font-bold font-doodle text-lg text-ink-600 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity mt-1">pip chirps</span>
+            <PipCreature className={`w-full drop-shadow-sm ${reduced ? '' : 'group-hover:anim-bob'}`} />
+            <span className={`block font-bold font-doodle text-lg text-ink-600 transition-opacity mt-1 ${pipChirps ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}`}>pip chirps</span>
           </button>
           <button
-            className="group w-14 sm:w-16 -ml-2 transition-transform duration-300 hover:-translate-y-2 focus-visible:-translate-y-2"
-            aria-label="Moss, a sleepy round friend"
+            type="button"
+            className={`group w-12 sm:w-16 -ml-2 transition-transform duration-300 hover:-translate-y-2 focus-visible:-translate-y-2 ${mossNods && !reduced ? 'anim-sway' : ''}`}
+            onClick={() => pulseCreature('moss')}
+            aria-label="Moss, a sleepy round friend. Tap to say hello."
           >
-            <MossCreature className="w-full drop-shadow-sm group-hover:anim-sway" />
-            <span className="block text-[11px] font-bold font-doodle text-lg text-ink-600 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity mt-1">moss naps</span>
+            <MossCreature className={`w-full drop-shadow-sm ${reduced ? '' : 'group-hover:anim-sway'}`} />
+            <span className={`block font-bold font-doodle text-lg text-ink-600 transition-opacity mt-1 ${mossNods ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100'}`}>moss naps</span>
           </button>
         </div>
 
         {/* easter egg 1: the mailbox hides a note */}
         <button
+          type="button"
           onClick={() => toggleEgg('note')}
-          className="absolute bottom-[15%] left-[16%] sm:left-[14%] w-9 sm:w-11 z-10 transition-transform hover:scale-125 focus-visible:scale-125"
+          className="absolute bottom-[12%] left-[12%] sm:left-[14%] w-9 sm:w-11 z-20 transition-transform hover:scale-125 focus-visible:scale-125"
           aria-label="A little mailbox. Open it?"
           title="a mailbox"
         >
-          <Mailbox className="w-full drop-shadow-sm" />
+          <Mailbox className="w-full drop-shadow-sm" reduced={reduced} />
           {eggs.note && (
-            <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-52 bg-cream-50 border-2 border-ink-800/15 rounded-xl p-3 text-xs font-doodle text-lg text-ink-700 leading-snug shadow-chunk-lg anim-pop-in">
+            <span className={`absolute bottom-full left-0 sm:left-1/2 sm:-translate-x-1/2 mb-2 w-52 max-w-[calc(100vw-2rem)] bg-cream-50 border-2 border-ink-800/15 rounded-xl p-3 font-doodle text-lg text-ink-700 leading-snug shadow-chunk-lg text-left ${reduced ? '' : 'anim-pop-in'}`}>
               psst — this world is better with you in it. that's all. that's the note.
-              <span className="block mt-1 text-ink-400 text-sm">— the mail snail</span>
+              <span className="block mt-1 text-ink-500 text-sm">— the mail snail</span>
             </span>
           )}
         </button>
 
         {/* easter egg 2: a star that draws a constellation (also appears in dreamy mood) */}
         <button
+          type="button"
           onClick={() => toggleEgg('stars')}
           className={`absolute top-[14%] left-[28%] w-6 z-10 transition-transform hover:scale-150 focus-visible:scale-150 ${starsVisible ? '' : 'opacity-90'}`}
           aria-label="A lonely star. Click it."
@@ -307,10 +372,11 @@ export function Hero({ onSurprise }: HeroProps) {
 
         {/* easter egg 3: a hidden door in the hill */}
         <button
+          type="button"
           onClick={() => toggleEgg('door')}
           onMouseEnter={() => setDoorHover(true)}
           onMouseLeave={() => setDoorHover(false)}
-          className="absolute bottom-[8%] left-[38%] w-8 sm:w-10 z-10 transition-all hover:scale-110 focus-visible:scale-110"
+          className="absolute bottom-[8%] left-[44%] sm:left-[38%] w-8 sm:w-10 z-20 transition-all hover:scale-110 focus-visible:scale-110"
           style={{ opacity: doorHover || eggs.door ? 1 : 0.35 }}
           aria-label="Something that was not there before. A door?"
           title="…was this always here?"
@@ -323,7 +389,7 @@ export function Hero({ onSurprise }: HeroProps) {
             )}
           </svg>
           {eggs.door && (
-            <span className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 bg-ink-800 text-cream-50 rounded-xl p-3 text-xs font-doodle text-lg leading-snug shadow-chunk-lg anim-pop-in">
+            <span className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-48 max-w-[calc(100vw-2rem)] bg-ink-800 text-cream-50 rounded-xl p-3 font-doodle text-lg leading-snug shadow-chunk-lg ${reduced ? '' : 'anim-pop-in'}`}>
               it's open. it's always been open. it leads somewhere else on this page.
               <span className="block mt-1 text-cream-300 text-sm">try the quiet corner below.</span>
             </span>
@@ -345,14 +411,14 @@ export function Hero({ onSurprise }: HeroProps) {
           className="absolute left-1/2 -translate-x-1/2 -top-8 inline-flex w-12 h-12 items-center justify-center rounded-full bg-cream-50 border-2 border-ink-800/15 text-ink-600 hover:text-terra-500 hover:border-terra-400 transition-colors shadow-chunk"
           aria-label="Scroll down and tell the world how you feel"
         >
-          <ArrowDown className="w-5 h-5 anim-bob" />
+          <ArrowDown className={`w-5 h-5 ${reduced ? '' : 'anim-bob'}`} />
         </a>
       </div>
 
       {/* mood whisper */}
       {mood && (
-        <div className="absolute top-20 inset-x-0 z-20 text-center pointer-events-none" aria-live="polite">
-          <span className="inline-block font-doodle text-xl text-ink-700 bg-cream-50/95 border-2 border-ink-800/10 rounded-full px-5 py-2 shadow-chunk anim-pop-in">
+        <div className="absolute top-20 inset-x-0 px-4 z-20 text-center pointer-events-none" aria-live="polite">
+          <span className={`inline-block max-w-full font-doodle text-xl text-ink-700 bg-cream-50/95 border-2 border-ink-800/10 rounded-full px-5 py-2 shadow-chunk ${reduced ? '' : 'anim-pop-in'}`}>
             {mood === 'happy' && 'the sun just got a little bigger for you'}
             {mood === 'curious' && 'somewhere, a door you never noticed just unlocked'}
             {mood === 'calm' && 'the world slows down to walk beside you'}

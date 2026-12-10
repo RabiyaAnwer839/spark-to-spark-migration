@@ -7,7 +7,7 @@ export function FinalCTA() {
   const reduced = useReducedMotion();
 
   return (
-    <section className="relative py-28 overflow-hidden" aria-label="Keep exploring">
+    <section className="relative pt-20 pb-24 overflow-hidden" aria-label="Keep exploring">
       <div className="absolute inset-0 bg-linear-to-b from-cream-50 via-sky-100 to-cream-200" aria-hidden="true" />
 
       {/* scattered world props drifting by */}
@@ -22,7 +22,7 @@ export function FinalCTA() {
       </div>
 
       <div ref={ref} className={`relative max-w-3xl mx-auto px-5 text-center transition-all duration-700 ${visible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-8'}`}>
-        <Sparkle className="w-8 h-8 mx-auto text-sun-400 anim-twinkle" />
+        <Sparkle className={`w-8 h-8 mx-auto text-sun-400 ${reduced ? '' : 'anim-twinkle'}`} />
         <h2 className="mt-5 font-doodle text-4xl sm:text-5xl text-ink-900 leading-snug">
           there is probably something here
           <span className="block">you haven't discovered yet.</span>

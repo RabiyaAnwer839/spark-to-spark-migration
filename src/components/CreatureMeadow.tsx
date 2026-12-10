@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Hand, Loader2 } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { hasSupabaseConfig } from '@/lib/supabase-safe';
+import { consumeRateLimit } from '@/lib/rate-limit';
 import { useReducedMotion } from '@/lib/hooks';
 import { CREATURE_COMPONENTS, type CreatureName } from '@/components/Creatures';
 import { SectionHeading, Reveal } from '@/components/Reveal';
@@ -32,19 +33,53 @@ export function CreatureMeadow({ initialPets }: { initialPets: Record<string, nu
   const [pets, setPets] = useState<Record<string, number>>(initialPets);
   const [patted, setPatted] = useState<CreatureName[]>([]);
   const [pending, setPending] = useState<CreatureName | null>(null);
+  const [offlineNote, setOfflineNote] = useState<string | null>(null);
   const reduced = useReducedMotion();
+
+  useEffect(() => {
+    if (Object.keys(initialPets).length === 0) return;
+    setPets((prev) => {
+      const merged = { ...prev };
+      let changed = false;
+      for (const [k, v] of Object.entries(initialPets)) {
+        if ((merged[k] ?? 0) < v) {
+          merged[k] = v;
+          changed = true;
+        }
+      }
+      return changed ? merged : prev;
+    });
+  }, [initialPets]);
 
   const pet = async (name: CreatureName) => {
     if (pending) return;
     setPatted((p) => (p.includes(name) ? p : [...p, name]));
+    setOfflineNote(null);
+    if (!hasSupabaseConfig()) {
+      setOfflineNote("the meadow's shared counter is offline right now, though the creatures still felt that.");
+      return;
+    }
+    const limit = consumeRateLimit('pet-creature', { minIntervalMs: 650, maxPerMinute: 30 });
+    if (!limit.allowed) {
+      setOfflineNote(`${CREATURE_INFO[name].title} is soaking that in — give them just a breath.`);
+      return;
+    }
     const from = pets[name] ?? 0;
     setPets((s) => ({ ...s, [name]: from + 1 }));
     setPending(name);
-    const { error } = await supabase.rpc('pet_creature', { _name: name });
-    setPending(null);
-    if (error) {
-      // roll back visually if the save failed
+    try {
+      const { supabase } = await import('@/integrations/supabase/client');
+      const { error } = await supabase.rpc('pet_creature', { _name: name });
+      setPending(null);
+      if (error) {
+        // roll back visually if the save failed
+        setPets((s) => ({ ...s, [name]: from }));
+        setOfflineNote("couldn't update the meadow counter just now — try again in a moment.");
+      }
+    } catch {
+      setPending(null);
       setPets((s) => ({ ...s, [name]: from }));
+      setOfflineNote("couldn't update the meadow counter just now — try again in a moment.");
     }
   };
 
@@ -105,7 +140,7 @@ export function CreatureMeadow({ initialPets }: { initialPets: Record<string, nu
                     </div>
                     <p className="mt-2.5 font-doodle text-2xl text-ink-600">
                       {pending === name ? (
-                        <Loader2 className="inline w-4 h-4 animate-spin" />
+                        <Loader2 className={`inline w-4 h-4 ${reduced ? '' : 'animate-spin'}`} />
                       ) : (
                         <>
                           petted {count.toLocaleString()} times
@@ -114,7 +149,7 @@ export function CreatureMeadow({ initialPets }: { initialPets: Record<string, nu
                     </p>
                   </div>
 
-                  <p className="mt-2 text-xs italic text-ink-400" aria-live="polite">
+                  <p className="mt-2 text-xs italic text-ink-500" aria-live="polite">
                     {patted.includes(name) ? info.petLine : `${info.title} is waiting…`}
                   </p>
                 </article>
@@ -122,6 +157,11 @@ export function CreatureMeadow({ initialPets }: { initialPets: Record<string, nu
             );
           })}
         </div>
+        {offlineNote && (
+          <p className="mt-6 text-center font-doodle text-xl text-ink-600" role="status">
+            {offlineNote}
+          </p>
+        )}
       </div>
     </section>
   );

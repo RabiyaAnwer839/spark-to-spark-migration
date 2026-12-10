@@ -23,7 +23,7 @@ export function ShareChoice({
 }) {
   const opt = (pub: boolean, label: string, hint: string) => (
     <label
-      className={`flex-1 min-w-0 cursor-pointer rounded-2xl border-2 px-3 py-2 transition-colors ${
+      className={`flex-1 min-w-0 cursor-pointer rounded-2xl border-2 px-3 py-2 transition-colors has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-terra-500 has-[:focus-visible]:outline-offset-2 ${
         value.isPublic === pub ? 'border-ink-800 bg-cream-50' : 'border-ink-800/10 hover:bg-cream-200'
       }`}
     >

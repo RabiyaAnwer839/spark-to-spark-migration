@@ -1,19 +1,46 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Heart, Loader2, MoreHorizontal, RefreshCw, Flag, EyeOff, Ban, Feather } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { Heart, Loader2, MoreHorizontal, RefreshCw, Flag, EyeOff, Ban, Feather, Lock } from 'lucide-react';
+import { hasSupabaseConfig } from '@/lib/supabase-safe';
 import { useReducedMotion } from '@/lib/hooks';
 import { readLocal, writeLocal } from '@/lib/local-store';
+import { consumeRateLimit } from '@/lib/rate-limit';
 import { onShared, announceShared } from '@/lib/community-bus';
-import { ANONYMOUS, blockCreator, displayName, feelOnce, hideItem, itemKey, markerSpot, visibleItems, type CommunityItem, type ItemKind, type SafetyPrefs } from '@/lib/community';
+import {
+  ANONYMOUS,
+  blockCreator,
+  cleanTextInput,
+  displayName,
+  feelOnce,
+  hideItem,
+  itemKey,
+  markerSpot,
+  parseSafetyPrefs,
+  parseStringArray,
+  safePublicName,
+  visibleItems,
+  type CommunityItem,
+  type ItemKind,
+  type SafetyPrefs,
+} from '@/lib/community';
+import { validateShareableJpeg } from '@/lib/drawing';
 import { drawPostcard, type Backdrop, type Stamp } from '@/lib/postcard';
 import { DREAM_COLORS, isDreamColor } from '@/lib/types';
 import { DreamOrb } from '@/components/Creatures';
 import { SectionHeading, Reveal } from '@/components/Reveal';
+import { ShareChoice, useShareChoice } from './ShareChoice';
 import { communityQuery } from './community-data';
 
 const SAFETY_KEY = 'wonderloop:community-safety';
 const FELT_KEY = 'wonderloop:felt';
+const REPORTED_KEY = 'wonderloop:reported';
+const PRIVATE_WISHES_KEY = 'wonderloop:private-wishes';
+
+interface PrivateWish {
+  id: string;
+  message: string;
+  created_at: string;
+}
 
 const KINDS: { id: ItemKind | 'all'; label: string }[] = [
   { id: 'all', label: 'everything' },
@@ -29,18 +56,47 @@ const TILTS = ['-rotate-1', 'rotate-1', '-rotate-2', 'rotate-0', 'rotate-2'];
 export function Community() {
   const reduced = useReducedMotion();
   const qc = useQueryClient();
-  const { data, isPending, isError, refetch, isRefetching } = useQuery(communityQuery);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const [nearViewport, setNearViewport] = useState(
+    () => typeof IntersectionObserver === 'undefined' || Boolean(qc.getQueryData(communityQuery.queryKey)),
+  );
+  const { data, isPending, isError, refetch, isRefetching } = useQuery({
+    ...communityQuery,
+    enabled: nearViewport,
+  });
   const [prefs, setPrefs] = useState<SafetyPrefs>({ hidden: [], blocked: [] });
   const [felt, setFelt] = useState<string[]>([]);
+  const [reported, setReported] = useState<string[]>([]);
   const [filter, setFilter] = useState<ItemKind | 'all'>('all');
   const [notice, setNotice] = useState<string | null>(null);
+  const feelingInFlightRef = useRef<Set<string>>(new Set());
+  const reportingInFlightRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    const p = readLocal<SafetyPrefs>(SAFETY_KEY);
-    if (p && Array.isArray(p.hidden) && Array.isArray(p.blocked)) setPrefs(p);
-    const f = readLocal<string[]>(FELT_KEY);
-    if (Array.isArray(f)) setFelt(f);
+    setPrefs(parseSafetyPrefs(readLocal<unknown>(SAFETY_KEY)));
+    setFelt(parseStringArray(readLocal<unknown>(FELT_KEY)));
+    setReported(parseStringArray(readLocal<unknown>(REPORTED_KEY)));
   }, []);
+
+  useEffect(() => {
+    if (nearViewport) return;
+    const el = sectionRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setNearViewport(true);
+      return;
+    }
+    const obs = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setNearViewport(true);
+          obs.disconnect();
+        }
+      },
+      { rootMargin: '400px 0px' },
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [nearViewport]);
 
   // new public things made elsewhere on the page show up here straight away
   useEffect(
@@ -60,38 +116,80 @@ export function Community() {
   };
 
   const feel = async (item: CommunityItem) => {
+    const key = itemKey(item);
+    if (feelingInFlightRef.current.has(key)) return;
     const next = feelOnce(felt, item);
     if (!next) return;
-    setFelt(next);
-    writeLocal(FELT_KEY, next);
-    const key = itemKey(item);
-    qc.setQueryData(communityQuery.queryKey, (old) => old && { ...old, counts: { ...old.counts, [key]: (old.counts[key] ?? 0) + 1 } });
-    const { data: n, error } = await supabase.rpc('react_to', { _kind: item.kind, _id: item.id });
-    if (error) {
-      const back = felt.filter((k) => k !== key);
-      setFelt(back);
-      writeLocal(FELT_KEY, back);
-      qc.setQueryData(communityQuery.queryKey, (old) => old && { ...old, counts: { ...old.counts, [key]: Math.max(0, (old.counts[key] ?? 1) - 1) } });
-      setNotice("that feeling didn't land — try again in a moment.");
+    if (!hasSupabaseConfig()) {
+      setNotice("that feeling didn't land — the square is offline right now.");
       return;
     }
-    qc.setQueryData(communityQuery.queryKey, (old) => old && { ...old, counts: { ...old.counts, [key]: n } });
+    feelingInFlightRef.current.add(key);
+    const prevFelt = felt;
+    setFelt(next);
+    writeLocal(FELT_KEY, next);
+    qc.setQueryData(communityQuery.queryKey, (old) => old && { ...old, counts: { ...old.counts, [key]: (old.counts[key] ?? 0) + 1 } });
+    try {
+      const { supabase } = await import('@/integrations/supabase/client');
+      const { data: n, error } = await supabase.rpc('react_to', { _kind: item.kind, _id: item.id });
+      if (error || typeof n !== 'number') {
+        setFelt(prevFelt);
+        writeLocal(FELT_KEY, prevFelt);
+        qc.setQueryData(communityQuery.queryKey, (old) => old && { ...old, counts: { ...old.counts, [key]: Math.max(0, (old.counts[key] ?? 1) - 1) } });
+        setNotice("that feeling didn't land — try again in a moment.");
+        return;
+      }
+      qc.setQueryData(communityQuery.queryKey, (old) => old && { ...old, counts: { ...old.counts, [key]: n } });
+    } catch {
+      setFelt(prevFelt);
+      writeLocal(FELT_KEY, prevFelt);
+      qc.setQueryData(communityQuery.queryKey, (old) => old && { ...old, counts: { ...old.counts, [key]: Math.max(0, (old.counts[key] ?? 1) - 1) } });
+      setNotice("that feeling didn't land — try again in a moment.");
+    } finally {
+      feelingInFlightRef.current.delete(key);
+    }
   };
 
   const report = async (item: CommunityItem) => {
-    const { error } = await supabase.from('reports').insert({ item_kind: item.kind, item_id: item.id });
-    if (error) {
-      setNotice("the report didn't send — try again in a moment.");
+    const key = itemKey(item);
+    if (reportingInFlightRef.current.has(key)) return;
+    if (reported.includes(key)) {
+      savePrefs(hideItem(prefs, item), "thank you. it's reported and tucked away for you.");
       return;
     }
-    savePrefs(hideItem(prefs, item), "thank you. it's reported and tucked away for you.");
+    if (!hasSupabaseConfig()) {
+      setNotice("the report didn't send — the square is offline right now.");
+      return;
+    }
+    const limit = consumeRateLimit('public-report', { minIntervalMs: 1200, maxPerMinute: 12 });
+    if (!limit.allowed) {
+      setNotice('one moment before filing another report.');
+      return;
+    }
+    reportingInFlightRef.current.add(key);
+    try {
+      const { supabase } = await import('@/integrations/supabase/client');
+      const { error } = await supabase.from('reports').insert({ item_kind: item.kind, item_id: item.id });
+      if (error) {
+        setNotice("the report didn't send — try again in a moment.");
+        return;
+      }
+      const nextReported = [...reported, key];
+      setReported(nextReported);
+      writeLocal(REPORTED_KEY, nextReported);
+      savePrefs(hideItem(prefs, item), "thank you. it's reported and tucked away for you.");
+    } catch {
+      setNotice("the report didn't send — try again in a moment.");
+    } finally {
+      reportingInFlightRef.current.delete(key);
+    }
   };
 
   const all = data ? visibleItems(data.items, prefs) : [];
   const shown = filter === 'all' ? all : all.filter((i) => i.kind === filter);
 
   return (
-    <section id="community" className="relative py-24 scroll-mt-16" aria-label="Community">
+    <section id="community" ref={sectionRef} className="relative py-24 scroll-mt-16" aria-label="Community">
       <div className="relative max-w-6xl mx-auto px-5 sm:px-8">
         <SectionHeading
           eyebrow="the town square"
@@ -203,9 +301,14 @@ function Piece({ item, tilt, reduced, children }: { item: CommunityItem; tilt: s
     );
   }
   if (item.kind === 'drawing') {
+    const safeImg = item.image && validateShareableJpeg(item.image).ok ? item.image : undefined;
     return (
       <article aria-label={`A drawing by ${item.by}`} className={`bg-cream-50 p-3 pb-2 border-2 border-ink-800/10 shadow-chunk ${tilt} ${motion}`}>
-        <img src={item.image} alt={`A drawing by ${item.by}`} loading="lazy" decoding="async" width={450} height={300} className="w-full aspect-3/2 object-cover bg-cream-100" />
+        {safeImg ? (
+          <img src={safeImg} alt={`A drawing by ${item.by}`} loading="lazy" decoding="async" width={450} height={300} className="w-full aspect-3/2 object-cover bg-cream-100" />
+        ) : (
+          <div className="w-full aspect-3/2 bg-cream-100 flex items-center justify-center font-doodle text-ink-500">drawing unavailable</div>
+        )}
         {children}
       </article>
     );
@@ -243,7 +346,12 @@ function PieceFooter({
   const [open, setOpen] = useState(false);
   const spot = markerSpot(item.id);
   return (
-    <div className="mt-3">
+    <div
+      className="mt-3"
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open) setOpen(false);
+      }}
+    >
       <div className="flex items-center gap-2 text-xs text-ink-500">
         <span className="min-w-0 truncate"><span className="font-bold text-ink-700">{item.by}</span> · from {spot.region}</span>
         <button
@@ -262,7 +370,7 @@ function PieceFooter({
           aria-label="More options"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
-          className="shrink-0 w-7 h-7 inline-flex items-center justify-center rounded-full text-ink-400 hover:bg-cream-200 hover:text-ink-700"
+          className="shrink-0 w-7 h-7 inline-flex items-center justify-center rounded-full text-ink-500 hover:bg-cream-200 hover:text-ink-800"
         >
           <MoreHorizontal className="w-4 h-4" />
         </button>
@@ -281,51 +389,113 @@ function PieceFooter({
 }
 
 function WishForm() {
+  const reduced = useReducedMotion();
   const [text, setText] = useState('');
-  const [showName, setShowName] = useState(false);
-  const [name, setName] = useState('');
-  const [state, setState] = useState<'idle' | 'saving' | 'done' | 'failed'>('idle');
+  const [share, setShare] = useShareChoice(false);
+  const [privateWishes, setPrivateWishes] = useState<PrivateWish[]>([]);
+  const [state, setState] = useState<'idle' | 'saving' | 'done-public' | 'done-private' | 'rate-limited' | 'failed'>('idle');
+
+  useEffect(() => {
+    const saved = readLocal<unknown>(PRIVATE_WISHES_KEY);
+    if (Array.isArray(saved)) {
+      const valid = saved.filter(
+        (w): w is PrivateWish =>
+          Boolean(w && typeof w === 'object' && typeof (w as PrivateWish).id === 'string' && typeof (w as PrivateWish).message === 'string'),
+      );
+      setPrivateWishes(valid);
+    }
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!text.trim() || state === 'saving') return;
+    const trimmed = cleanTextInput(text, 160);
+    if (!trimmed || state === 'saving') return;
+
+    if (!share.isPublic) {
+      const localWish: PrivateWish = {
+        id: `private-wish-${Date.now()}`,
+        message: trimmed,
+        created_at: new Date().toISOString(),
+      };
+      const next = [localWish, ...privateWishes].slice(0, 12);
+      if (!writeLocal(PRIVATE_WISHES_KEY, next)) {
+        setState('failed');
+        return;
+      }
+      setPrivateWishes(next);
+      setText('');
+      setState('done-private');
+      return;
+    }
+
+    if (!hasSupabaseConfig()) {
+      setState('failed');
+      return;
+    }
+
+    const limit = consumeRateLimit('public-wish', { minIntervalMs: 5000, maxPerMinute: 6 });
+    if (!limit.allowed) {
+      setState('rate-limited');
+      return;
+    }
+
     setState('saving');
-    const by = displayName(name, showName);
-    const { data, error } = await supabase.from('wishes').insert({ message: text.trim().slice(0, 160), name: by }).select().single();
-    if (error || !data) return setState('failed');
-    announceShared({ kind: 'wish', id: data.id, by: data.name, text: data.message, created_at: data.created_at });
-    setText('');
-    setState('done');
+    try {
+      const { supabase } = await import('@/integrations/supabase/client');
+      const by = displayName(share.name, share.showName);
+      const { data, error } = await supabase.from('wishes').insert({ message: trimmed, name: by }).select().single();
+      if (error || !data) {
+        setState('failed');
+        return;
+      }
+      announceShared({ kind: 'wish', id: data.id, by: safePublicName(data.name), text: cleanTextInput(data.message, 160), created_at: data.created_at });
+      setText('');
+      setState('done-public');
+    } catch {
+      setState('failed');
+    }
   };
 
   return (
-    <form onSubmit={submit} className="max-w-xl mx-auto">
-      <label htmlFor="wish-msg" className="block text-center font-doodle text-2xl text-ink-700">hang a wish in the square</label>
-      <div className="mt-2 flex gap-2">
-        <input
-          id="wish-msg"
-          value={text}
-          maxLength={160}
-          onChange={(e) => { setText(e.target.value); setState('idle'); }}
-          placeholder="that every bus is on time today…"
-          className="min-w-0 flex-1 rounded-full border-2 border-ink-800/15 bg-cream-50 px-4 py-2.5 text-ink-800 placeholder:text-ink-400 focus:border-terra-400 outline-hidden"
-        />
-        <button type="submit" disabled={!text.trim() || state === 'saving'} className="shrink-0 inline-flex items-center gap-1.5 bg-sun-300 hover:bg-sun-400 disabled:opacity-50 text-ink-900 font-bold px-4 rounded-full shadow-chunk">
-          {state === 'saving' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Feather className="w-4 h-4" />} Hang it
-        </button>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center justify-center gap-2 text-sm text-ink-600">
-        <label className="inline-flex items-center gap-2">
-          <input type="checkbox" checked={showName} onChange={(e) => setShowName(e.target.checked)} className="accent-terra-500 w-4 h-4" />
-          show my name
-        </label>
-        {showName && (
-          <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="your name" aria-label="Name to show (wish)" className="w-40 rounded-full border-2 border-ink-800/15 bg-cream-50 px-3 py-1 outline-hidden focus:border-terra-400" />
-        )}
-        {!showName && <span className="text-ink-500">— wishes are public and appear as Anonymous</span>}
-      </div>
-      {state === 'done' && <p role="status" className="mt-2 text-center font-doodle text-lg text-moss-600">your wish is swaying in the square ✓</p>}
-      {state === 'failed' && <p role="alert" className="mt-2 text-center text-sm font-semibold text-rose-600">the string snapped — try again in a moment.</p>}
-    </form>
+    <div className="max-w-xl mx-auto">
+      <form onSubmit={submit}>
+        <label htmlFor="wish-msg" className="block text-center font-doodle text-2xl text-ink-700">hang a wish in the square</label>
+        <div className="mt-2 flex gap-2">
+          <input
+            id="wish-msg"
+            value={text}
+            maxLength={160}
+            onChange={(e) => { setText(e.target.value); setState('idle'); }}
+            placeholder="that every bus is on time today…"
+            className="min-w-0 flex-1 rounded-full border-2 border-ink-800/15 bg-cream-50 px-4 py-2.5 text-ink-800 placeholder:text-ink-400 focus:border-terra-400 outline-hidden"
+          />
+          <button type="submit" disabled={!text.trim() || state === 'saving'} className="shrink-0 inline-flex items-center gap-1.5 bg-sun-300 hover:bg-sun-400 disabled:opacity-50 text-ink-900 font-bold px-4 rounded-full shadow-chunk">
+            {state === 'saving' ? <Loader2 className={`w-4 h-4 ${reduced ? '' : 'animate-spin'}`} /> : <Feather className="w-4 h-4" />}
+            {share.isPublic ? 'Hang it' : 'Keep it'}
+          </button>
+        </div>
+
+        <ShareChoice id="wish" value={share} onChange={(v) => { setShare(v); setState('idle'); }} />
+
+        {state === 'done-public' && <p role="status" className="mt-2 text-center font-doodle text-lg text-moss-600">your wish is swaying in the square ✓</p>}
+        {state === 'done-private' && <p role="status" className="mt-2 text-center font-doodle text-lg text-moss-600">your private wish is tucked safely in this browser ✓</p>}
+        {state === 'rate-limited' && <p role="alert" className="mt-2 text-center text-sm font-semibold text-rose-600">slow down a breath — give the square a few seconds between wishes.</p>}
+        {state === 'failed' && <p role="alert" className="mt-2 text-center text-sm font-semibold text-rose-600">the string snapped — try again in a moment (or keep it Private).</p>}
+      </form>
+
+      {privateWishes.length > 0 && (
+        <div className="mt-5 rounded-2xl border-2 border-dashed border-ink-800/15 bg-cream-100/70 px-4 py-3" aria-label="Your private wishes">
+          <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink-500">
+            <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+            your private wishes (only in this browser)
+          </p>
+          <ul className="mt-2 space-y-1.5">
+            {privateWishes.slice(0, 4).map((w) => (
+              <li key={w.id} className="font-doodle text-xl text-ink-800">“{w.message}”</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
   );
 }

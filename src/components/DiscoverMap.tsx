@@ -160,7 +160,7 @@ export function DiscoverMap() {
           </svg>
 
           <div className="relative grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-            {areas.map((a, i) => (
+            {areas.map((a) => (
               <a
                 key={a.id}
                 href={`#${a.id}`}

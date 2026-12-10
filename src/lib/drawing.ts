@@ -76,3 +76,47 @@ export function paintStrokes(ctx: CanvasRenderingContext2D, strokes: Stroke[], w
     ctx.stroke();
   }
 }
+
+export const DRAWING_MAX_BYTES = 200_000;
+const JPEG_PREFIX = 'data:image/jpeg;base64,';
+
+export type JpegShareResult =
+  | { ok: true; dataUrl: string }
+  | { ok: false; reason: 'invalid-format' | 'too-large' };
+
+const BASE64_BODY_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+
+export function validateShareableJpeg(
+  dataUrl: string,
+  maxLength = DRAWING_MAX_BYTES,
+): JpegShareResult {
+  if (typeof dataUrl !== 'string' || !dataUrl.startsWith(JPEG_PREFIX)) {
+    return { ok: false, reason: 'invalid-format' };
+  }
+  if (dataUrl.length > maxLength) {
+    return { ok: false, reason: 'too-large' };
+  }
+  const body = dataUrl.slice(JPEG_PREFIX.length);
+  if (!body || !BASE64_BODY_RE.test(body)) {
+    return { ok: false, reason: 'invalid-format' };
+  }
+  return { ok: true, dataUrl };
+}
+
+/** Converts a canvas to a JPEG data URL respecting the database size limit. */
+export function canvasToShareableJpeg(
+  canvas: HTMLCanvasElement,
+  maxLength = DRAWING_MAX_BYTES,
+): JpegShareResult {
+  const qualities = [0.85, 0.72, 0.58, 0.42];
+  let lastResult: JpegShareResult = { ok: false, reason: 'invalid-format' };
+  for (const q of qualities) {
+    const dataUrl = canvas.toDataURL('image/jpeg', q);
+    const res = validateShareableJpeg(dataUrl, maxLength);
+    if (res.ok) return res;
+    lastResult = res;
+    if (res.reason === 'invalid-format') return res;
+  }
+  return lastResult;
+}
+

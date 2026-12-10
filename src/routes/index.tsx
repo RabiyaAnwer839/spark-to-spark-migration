@@ -12,6 +12,9 @@ export const Route = createFileRoute("/")({
       { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(worldQuery),
+  loader: ({ context }) => {
+    void context.queryClient.prefetchQuery(worldQuery);
+    return null;
+  },
   component: WonderloopApp,
 });

@@ -101,6 +101,7 @@ export function MoodSelector() {
             const active = mood === m;
             return (
               <button
+                type="button"
                 key={m}
                 role="radio"
                 aria-checked={active}
@@ -123,7 +124,7 @@ export function MoodSelector() {
                   {MOODS[m].label}
                 </span>
                 {hovered === m && !active && (
-                  <span className="absolute -bottom-3 font-doodle text-lg text-ink-400 whitespace-nowrap anim-pop-in" aria-hidden="true">
+                  <span className={`absolute -bottom-3 font-doodle text-lg text-ink-500 whitespace-nowrap ${reduced ? '' : 'anim-pop-in'}`} aria-hidden="true">
                     …this one?
                   </span>
                 )}

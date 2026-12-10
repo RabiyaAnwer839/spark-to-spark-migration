@@ -46,15 +46,44 @@ export function markerSpot(id: string): { x: number; y: number; region: string }
   return { x: r.x + ((h % 9) - 4), y: r.y + (((h >> 4) % 9) - 4), region: r.name };
 }
 
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B-\u200D\uFEFF]/g;
+
+/** Strip invisible control characters, trim, and cap length before persisting or displaying. */
+export function cleanTextInput(raw: unknown, maxLength: number): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(CONTROL_CHARS_RE, '').trim().slice(0, maxLength);
+}
+
+/** Normalize a stored public creator name so blank/control-only names fall back to Anonymous. */
+export function safePublicName(name: unknown): string {
+  const cleaned = cleanTextInput(name, 40);
+  return cleaned || ANONYMOUS;
+}
+
 /** A name shows only when the creator explicitly chose to share it. */
 export function displayName(name: string | null | undefined, shared: boolean): string {
-  const n = (name ?? '').trim();
-  return shared && n ? n.slice(0, 40) : ANONYMOUS;
+  const n = cleanTextInput(name, 40);
+  return shared && n ? n : ANONYMOUS;
 }
 
 export interface SafetyPrefs {
   hidden: string[]; // `${kind}:${id}`
   blocked: string[]; // creator names (anonymous items are hidden one by one instead)
+}
+
+export function parseStringArray(raw: unknown, maxItems = 500): string[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((v): v is string => typeof v === 'string').slice(0, maxItems);
+}
+
+export function parseSafetyPrefs(raw: unknown): SafetyPrefs {
+  if (!raw || typeof raw !== 'object') return { hidden: [], blocked: [] };
+  const obj = raw as { hidden?: unknown; blocked?: unknown };
+  return {
+    hidden: parseStringArray(obj.hidden, 500),
+    blocked: parseStringArray(obj.blocked, 200),
+  };
 }
 
 export const itemKey = (i: { kind: ItemKind; id: string }) => `${i.kind}:${i.id}`;

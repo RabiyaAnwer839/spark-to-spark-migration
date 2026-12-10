@@ -1,6 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Send, Loader2, Stamp } from 'lucide-react';
-import { supabase } from '@/integrations/supabase/client';
+import { hasSupabaseConfig } from '@/lib/supabase-safe';
+import { ANONYMOUS, cleanTextInput } from '@/lib/community';
+import { announceShared } from '@/lib/community-bus';
+import { consumeRateLimit } from '@/lib/rate-limit';
+import { useReducedMotion } from '@/lib/hooks';
 import type { KindnessNote } from '@/lib/types';
 import { SectionHeading, Reveal } from '@/components/Reveal';
 
@@ -18,30 +22,69 @@ export function KindnessWall({ notes: initial }: { notes: KindnessNote[] }) {
   const [sender, setSender] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+    if (initial.length === 0) return;
+    setNotes((prev) => {
+      if (prev.length === 0) return initial;
+      const seen = new Set(prev.map((n) => n.id));
+      const added = initial.filter((n) => !seen.has(n.id));
+      return added.length > 0 ? [...prev, ...added] : prev;
+    });
+  }, [initial]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!message.trim() || saving) return;
-    setSaving(true);
+    const cleanedMessage = cleanTextInput(message, 180);
+    if (!cleanedMessage || saving) return;
     setError(null);
 
-    const { data, error: err } = await supabase
-      .from('kindness_notes')
-      .insert({
-        message: message.trim().slice(0, 180),
-        sender: sender.trim().slice(0, 40) || 'someone kind',
-      })
-      .select()
-      .single();
-
-    setSaving(false);
-    if (err || !data) {
-      setError('the postbox was full — one moment, try again.');
+    if (!hasSupabaseConfig()) {
+      setError("the postbox isn't connected right now — try again in a moment.");
       return;
     }
-    setNotes((n) => [data as KindnessNote, ...n]);
-    setMessage('');
-    setSender('');
+
+    const limit = consumeRateLimit('public-kindness', { minIntervalMs: 5000, maxPerMinute: 6 });
+    if (!limit.allowed) {
+      setError('slow down a breath — give the postbox a few seconds between notes.');
+      return;
+    }
+
+    const cleanedSender = cleanTextInput(sender, 40) || 'someone kind';
+
+    setSaving(true);
+    try {
+      const { supabase } = await import('@/integrations/supabase/client');
+      const { data, error: err } = await supabase
+        .from('kindness_notes')
+        .insert({
+          message: cleanedMessage,
+          sender: cleanedSender,
+        })
+        .select()
+        .single();
+
+      setSaving(false);
+      if (err || !data) {
+        setError('the postbox was full — one moment, try again.');
+        return;
+      }
+      const saved = data as KindnessNote;
+      setNotes((n) => [saved, ...n]);
+      announceShared({
+        kind: 'kindness',
+        id: saved.id,
+        by: saved.sender === 'someone kind' ? ANONYMOUS : saved.sender,
+        text: saved.message,
+        created_at: saved.created_at,
+      });
+      setMessage('');
+      setSender('');
+    } catch {
+      setSaving(false);
+      setError('the postbox was full — one moment, try again.');
+    }
   };
 
   return (
@@ -91,7 +134,7 @@ export function KindnessWall({ notes: initial }: { notes: KindnessNote[] }) {
                 disabled={saving || !message.trim()}
                 className="inline-flex items-center justify-center gap-2 bg-rose-400 hover:bg-rose-500 disabled:opacity-50 disabled:cursor-not-allowed text-cream-50 font-bold px-6 py-3 rounded-full shadow-chunk transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0.5"
               >
-                {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                {saving ? <Loader2 className={`w-4 h-4 ${reduced ? '' : 'animate-spin'}`} /> : <Send className="w-4 h-4" />}
                 {saving ? 'pinning…' : 'pin it up'}
               </button>
             </div>
@@ -113,7 +156,7 @@ export function KindnessWall({ notes: initial }: { notes: KindnessNote[] }) {
                 <blockquote className="font-doodle text-2xl text-ink-800 leading-snug">
                   "{note.message}"
                 </blockquote>
-                <p className="mt-4 text-sm font-bold text-ink-400">— {note.sender}</p>
+                <p className="mt-4 text-sm font-bold text-ink-500">— {note.sender}</p>
               </article>
             </Reveal>
           ))}

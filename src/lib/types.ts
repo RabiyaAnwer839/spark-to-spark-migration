@@ -3,6 +3,8 @@ export type DreamColor = 'terra' | 'sky' | 'moss' | 'sun' | 'rose';
 export interface Dream {
   id: string;
   name: string;
+  name_shared?: boolean;
+  isPrivate?: boolean;
   message: string;
   color: DreamColor;
   created_at: string;

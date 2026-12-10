@@ -1,10 +1,22 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { useReducedMotion } from '@/lib/hooks';
 import { SectionHeading, Reveal } from '@/components/Reveal';
 import { StudioScene } from './StudioScene';
-import { DrawingPad } from './DrawingPad';
-import { TinyWriting } from './TinyWriting';
-import { PostcardMaker } from './PostcardMaker';
+
+const DrawingPad = lazy(() => import('./DrawingPad').then((m) => ({ default: m.DrawingPad })));
+const TinyWriting = lazy(() => import('./TinyWriting').then((m) => ({ default: m.TinyWriting })));
+const PostcardMaker = lazy(() => import('./PostcardMaker').then((m) => ({ default: m.PostcardMaker })));
+
+function StudioCardSkeleton({ label, heightClass }: { label: string; heightClass: string }) {
+  return (
+    <div
+      aria-busy="true"
+      className={`bg-cream-50 border-2 border-ink-800/12 rounded-[2rem] p-6 shadow-chunk flex items-center justify-center ${heightClass}`}
+    >
+      <span className="font-doodle text-xl text-ink-500">{label}</span>
+    </div>
+  );
+}
 
 /** The studio: one desk, three small ways to make something. */
 export function CreativeStudio() {
@@ -25,11 +37,17 @@ export function CreativeStudio() {
         <Reveal>
           <StudioScene reduced={reduced} />
 
-          <DrawingPad reduced={reduced} onSuccess={madeSomething} />
+          <Suspense fallback={<StudioCardSkeleton label="setting out the drawing paper…" heightClass="min-h-96" />}>
+            <DrawingPad reduced={reduced} onSuccess={madeSomething} />
+          </Suspense>
 
           <div className="mt-6 grid gap-6 lg:grid-cols-2">
-            <TinyWriting reduced={reduced} onSuccess={madeSomething} />
-            <PostcardMaker reduced={reduced} onSuccess={madeSomething} />
+            <Suspense fallback={<StudioCardSkeleton label="opening the notebook…" heightClass="min-h-80" />}>
+              <TinyWriting reduced={reduced} onSuccess={madeSomething} />
+            </Suspense>
+            <Suspense fallback={<StudioCardSkeleton label="sorting the postcards…" heightClass="min-h-80" />}>
+              <PostcardMaker reduced={reduced} onSuccess={madeSomething} />
+            </Suspense>
           </div>
 
           {made > 0 && (

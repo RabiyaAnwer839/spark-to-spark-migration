@@ -1,8 +1,11 @@
+import { useReducedMotion } from '@/lib/hooks';
 import { Sparkle, LittleHouse } from '@/components/Creatures';
 
 export function Footer() {
+  const reduced = useReducedMotion();
+
   return (
-    <footer className="relative mt-24 border-t-2 border-ink-800/10 bg-cream-100">
+    <footer className="relative border-t-2 border-ink-800/10 bg-cream-100">
       <div className="max-w-6xl mx-auto px-5 sm:px-8 py-14">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-10">
           <div>
@@ -22,14 +25,16 @@ export function Footer() {
             <a className="text-ink-600 hover:text-terra-600 transition-colors" href="#dreams">Dream Jar</a>
             <a className="text-ink-600 hover:text-terra-600 transition-colors" href="#creatures">Creatures</a>
             <a className="text-ink-600 hover:text-terra-600 transition-colors" href="#kindness">Kindness Wall</a>
+            <a className="text-ink-600 hover:text-terra-600 transition-colors" href="#community">Community</a>
+            <a className="text-ink-600 hover:text-terra-600 transition-colors" href="#explore">Explore</a>
             <a className="text-ink-600 hover:text-terra-600 transition-colors" href="#quiet">Quiet Corner</a>
           </nav>
         </div>
 
-        <div className="mt-12 pt-6 border-t border-ink-800/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-ink-400">
+        <div className="mt-12 pt-6 border-t border-ink-800/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-ink-500">
           <span>© {new Date().getFullYear()} Wonderloop. Made by hand, with love.</span>
           <span className="inline-flex items-center gap-2">
-            <LittleHouse className="w-5 h-5 anim-bob" />
+            <LittleHouse className={`w-5 h-5 ${reduced ? '' : 'anim-bob'}`} />
             somewhere between the meadow and the sea
           </span>
         </div>
