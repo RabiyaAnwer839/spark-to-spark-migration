@@ -72,3 +72,11 @@ export function blockCreator(p: SafetyPrefs, i: CommunityItem): SafetyPrefs {
 export function visibleItems<T extends CommunityItem>(items: T[], p: SafetyPrefs): T[] {
   return items.filter((i) => !p.hidden.includes(itemKey(i)) && !p.blocked.includes(i.by));
 }
+
+/** A visitor's "I felt this" counts once per item from this browser. */
+export const feelOnce = (felt: string[], i: { kind: ItemKind; id: string }): string[] | null =>
+  felt.includes(itemKey(i)) ? null : [...felt, itemKey(i)];
+
+/** Newest first, across every kind. */
+export const byNewest = <T extends { created_at: string }>(items: T[]): T[] =>
+  [...items].sort((a, b) => b.created_at.localeCompare(a.created_at));
